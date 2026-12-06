@@ -1,5 +1,6 @@
 import streamlit as st
 import calendar
+import html
 import io
 import json
 import os
@@ -55,38 +56,41 @@ DEFAULT_DATA = {
     "reports": {}
 }
 
-# 모바일 앱 느낌의 다크 블루 커스텀 CSS
+# 모바일 앱 느낌의 다크 블루 커스텀 CSS (상단 잘림 방지 포함)
 st.markdown("""
 <style>
+    /* Streamlit 기본 상단 바 숨김 (타이틀 잘림 방지) */
+    header[data-testid="stHeader"] {
+        display: none;
+    }
     .stApp {
         background: linear-gradient(180deg, #102140 0%, #1B3664 100%);
         color: white;
     }
     .block-container {
         max-width: 440px;
-        padding-top: 1.2rem;
+        padding-top: 1.0rem;
         padding-bottom: 2rem;
     }
     .header-box {
         background: #1B3664;
         border: 2px solid #8AB4F8;
         border-radius: 18px;
-        padding: 12px;
+        padding: 10px;
         text-align: center;
         font-size: 20px;
         font-weight: bold;
         color: white;
         margin-bottom: 8px;
     }
-    .badge-box {
-        background: #14284B;
-        border: 1.5px solid #8AB4F8;
-        border-radius: 14px;
-        padding: 8px 12px;
-        text-align: center;
-        font-size: 14px;
-        font-weight: bold;
-        margin-bottom: 12px;
+    /* 날씨/한마디 팝오버 버튼을 배지 모양으로 스타일링 */
+    div[data-testid="stPopover"] > button {
+        background: #14284B !important;
+        border: 1.5px solid #8AB4F8 !important;
+        border-radius: 14px !important;
+        color: #FFD966 !important;
+        font-weight: bold !important;
+        padding: 6px 12px !important;
     }
     .lock-card {
         background: #14284B;
@@ -97,13 +101,28 @@ st.markdown("""
         margin-top: 20px;
         margin-bottom: 16px;
     }
-    .card-header {
+    /* 전체 화면 기도문 읽기 카드 */
+    .fullscreen-title {
         background: #1B3664;
-        border-radius: 10px 10px 0 0;
-        padding: 10px 14px;
+        border: 1.5px solid #FFD966;
+        border-radius: 12px;
+        padding: 12px 14px;
+        text-align: center;
+        font-size: 17px;
         font-weight: bold;
         color: #FFD966;
+        margin-bottom: 14px;
+    }
+    .fullscreen-prayer {
+        background: #14284B;
         border: 1px solid #4A72B2;
+        border-radius: 14px;
+        padding: 20px 18px;
+        font-size: 16px;
+        line-height: 1.85;
+        color: #FFFFFF;
+        white-space: pre-wrap;
+        min-height: 62vh;
     }
     .cal-table {
         width: 100%;
@@ -158,7 +177,6 @@ st.markdown("""
 # Secrets 조회 및 입장 비밀번호 잠금 화면
 # ==========================================================
 def get_secret(key, default=""):
-    """Streamlit Secrets에 설정된 값을 안전하게 불러옴 (미설정 시 기본값 사용)"""
     try:
         return str(st.secrets[key])
     except Exception:
@@ -166,7 +184,6 @@ def get_secret(key, default=""):
 
 
 def check_app_password():
-    """구역 입장 비밀번호 확인 (통과 전까지 본문 차단)"""
     if st.session_state.get("authenticated", False):
         return True
 
@@ -198,7 +215,6 @@ def check_app_password():
     return False
 
 
-# 비밀번호 통과 전에는 아래 화면을 아예 실행하지 않음
 if not check_app_password():
     st.stop()
 
@@ -287,17 +303,17 @@ def get_rotated_families(data, day_offset=0):
 def render_html_calendar(year, month, checked_dates, selected_date_str):
     cal = calendar.Calendar(firstweekday=6)
     weeks = cal.monthdayscalendar(year, month)
-    html = "<table class='cal-table'><tr>"
+    html_str = "<table class='cal-table'><tr>"
     for i, d in enumerate(["일", "월", "화", "수", "목", "금", "토"]):
         color = "#FF9999" if i == 0 else ("#99CCFF" if i == 6 else "#D9E6FF")
-        html += f"<th style='color:{color}'>{d}</th>"
-    html += "</tr>"
+        html_str += f"<th style='color:{color}'>{d}</th>"
+    html_str += "</tr>"
 
     for week in weeks:
-        html += "<tr>"
+        html_str += "<tr>"
         for day in week:
             if day == 0:
-                html += "<td></td>"
+                html_str += "<td></td>"
             else:
                 d_str = f"{year}-{month:02d}-{day:02d}"
                 cls = []
@@ -306,10 +322,10 @@ def render_html_calendar(year, month, checked_dates, selected_date_str):
                 if d_str == selected_date_str:
                     cls.append("cal-selected")
                 cls_attr = f" class='{' '.join(cls)}'" if cls else ""
-                html += f"<td{cls_attr}>{day}</td>"
-        html += "</tr>"
-    html += "</table>"
-    return html
+                html_str += f"<td{cls_attr}>{day}</td>"
+        html_str += "</tr>"
+    html_str += "</table>"
+    return html_str
 
 
 def create_excel_bytes(data):
@@ -398,10 +414,32 @@ if "leader_verified" not in st.session_state:
     st.session_state.leader_verified = False
 if "badge_tick" not in st.session_state:
     st.session_state.badge_tick = 0
+if "fullscreen_prayer" not in st.session_state:
+    st.session_state.fullscreen_prayer = False
 
 
 # ==========================================================
-# 상단 헤더 & 1분 자동 순환 배지 (날씨 <-> 공유 문구)
+# 전체 화면 기도문 보기 모드
+# ==========================================================
+if st.session_state.fullscreen_prayer:
+    rotated, _ = get_rotated_families(data, st.session_state.day_offset)
+    idx = st.session_state.selected_fam_idx % len(rotated)
+    fam = rotated[idx]
+    is_today = (idx == 0)
+
+    if st.button("← 뒤로가기", use_container_width=True):
+        st.session_state.fullscreen_prayer = False
+        st.rerun()
+
+    prefix = "✨ 오늘의 기도  " if is_today else "🙏 "
+    st.markdown(f"<div class='fullscreen-title'>{prefix}{html.escape(fam['name'])}</div>", unsafe_allow_html=True)
+    safe_prayer = html.escape(fam["prayer"])
+    st.markdown(f"<div class='fullscreen-prayer'>{safe_prayer}</div>", unsafe_allow_html=True)
+    st.stop()
+
+
+# ==========================================================
+# 상단 헤더 & 클릭 가능한 날씨/한마디 배지 (1분 자동 순환)
 # ==========================================================
 st.markdown("<div class='header-box'>🙏 중 보 기 도</div>", unsafe_allow_html=True)
 
@@ -415,23 +453,25 @@ def weather_memo_banner():
     st.session_state.badge_tick += 1
 
     if idx == 0 or not memos:
-        st.markdown(f"<div class='badge-box' style='color:white;'>{weather_txt}</div>", unsafe_allow_html=True)
+        badge_label = f"{weather_txt}  ✏️"
     else:
-        st.markdown(f"<div class='badge-box' style='color:#FFD966;'>💬 {memos[idx - 1]}</div>", unsafe_allow_html=True)
+        badge_label = f"💬 {memos[idx - 1]}"
+
+    # 날씨/문구 배지를 클릭하면 바로 오늘의 한마디 입력 팝업 표시
+    with st.popover(badge_label, use_container_width=True):
+        st.caption("구역원들과 나눌 오늘의 한마디를 남겨주세요. (1분마다 순환 · 자정 초기화)")
+        memo_in = st.text_input("오늘의 한마디", placeholder="예: 힘내라 화이팅!", label_visibility="collapsed", key="memo_pop_in")
+        if st.button("✔ 문구 등록", use_container_width=True, type="primary", key="memo_pop_btn"):
+            if memo_in.strip():
+                cur_data["daily_memos"]["items"].append(memo_in.strip())
+                save_data(cur_data)
+                st.session_state.badge_tick = len(cur_data["daily_memos"]["items"])
+                st.rerun()
 
 weather_memo_banner()
 
-with st.expander("💬 오늘의 한마디 남기기 (1분마다 순환 · 자정 초기화)"):
-    memo_input = st.text_input("구역원들과 나눌 짧은 응원 문구", placeholder="예: 오늘도 힘내라 화이팅!", label_visibility="collapsed")
-    if st.button("문구 등록", use_container_width=True):
-        if memo_input.strip():
-            data["daily_memos"]["items"].append(memo_input.strip())
-            save_data(data)
-            st.success("오늘의 한마디가 등록되었습니다!")
-            st.rerun()
-
-# 메인 내비게이션 탭
-tab_prayer, tab_order, tab_report = st.tabs(["🙏 오늘의 기도", "📋 전체 순서", "📊 신앙 보고서"])
+# 메인 내비게이션 탭 ('신앙 보고서' -> '보고서')
+tab_prayer, tab_order, tab_report = st.tabs(["🙏 오늘의 기도", "📋 전체 순서", "📊 보고서"])
 
 
 # ==========================================================
@@ -444,10 +484,13 @@ with tab_prayer:
     is_today = (idx == 0)
 
     prefix = "✨ 오늘의 기도  " if is_today else "🙏 "
-    st.markdown(f"<div class='card-header'>{prefix}{fam['name']}</div>", unsafe_allow_html=True)
+    # 오늘의 기도 칸 클릭 시 기도문 전체 화면으로 전환
+    if st.button(f"{prefix}{fam['name']}  🔍", use_container_width=True, key="open_full_btn"):
+        st.session_state.fullscreen_prayer = True
+        st.rerun()
 
     edited_prayer = st.text_area(
-        "기도제목", value=fam["prayer"], height=230, label_visibility="collapsed"
+        "기도제목", value=fam["prayer"], height=300, label_visibility="collapsed"
     )
 
     col1, col2 = st.columns(2)
@@ -483,19 +526,19 @@ with tab_order:
             label = f"✨ {f_item['name']}" if i == 0 else f_item["name"]
             if st.button(label, key=f"ord_{i}", use_container_width=True):
                 st.session_state.selected_fam_idx = i
-                st.info(f"[{f_item['name']}] 선택됨 — '🙏 오늘의 기도' 탭에서 확인하세요.")
+                st.session_state.fullscreen_prayer = True
+                st.rerun()
         with c2:
             st.markdown(f"<div style='padding-top:8px; text-align:right; font-weight:bold;'>{sched_date}</div>", unsafe_allow_html=True)
 
 
 # ==========================================================
-# 탭 3: 신앙 보고서 (개인 입력 / 익명 total / 구역장 엑셀)
+# 탭 3: 보고서 (개인 입력 / 익명 total / 구역장 엑셀)
 # ==========================================================
 with tab_report:
     if date.today() < RESET_DATE:
         st.markdown("<div class='test-banner'>🧪 12월 테스트 기간입니다 (2027.01.01 기록 자동 초기화)</div>", unsafe_allow_html=True)
 
-    # 본인 이름 등록 및 변경
     if not st.session_state.my_name:
         name_in = st.text_input("📱 보고서에 사용할 본인 이름(또는 별명)을 입력하세요")
         if st.button("✔ 이름 등록", use_container_width=True, type="primary"):
@@ -617,7 +660,7 @@ with tab_report:
                 st.download_button(
                     label="📊 개인별 기록 엑셀(.xlsx) 다운로드",
                     data=excel_bytes,
-                    file_name=f"구역_신앙보고서_{ts}.xlsx",
+                    file_name=f"구역_보고서_{ts}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     use_container_width=True,
                     type="primary"
