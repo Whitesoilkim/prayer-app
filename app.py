@@ -88,6 +88,15 @@ st.markdown("""
         font-weight: bold;
         margin-bottom: 12px;
     }
+    .lock-card {
+        background: #14284B;
+        border: 1.5px solid #8AB4F8;
+        border-radius: 16px;
+        padding: 20px 16px;
+        text-align: center;
+        margin-top: 20px;
+        margin-bottom: 16px;
+    }
     .card-header {
         background: #1B3664;
         border-radius: 10px 10px 0 0;
@@ -143,6 +152,55 @@ st.markdown("""
     }
 </style>
 """, unsafe_allow_html=True)
+
+
+# ==========================================================
+# Secrets 조회 및 입장 비밀번호 잠금 화면
+# ==========================================================
+def get_secret(key, default=""):
+    """Streamlit Secrets에 설정된 값을 안전하게 불러옴 (미설정 시 기본값 사용)"""
+    try:
+        return str(st.secrets[key])
+    except Exception:
+        return default
+
+
+def check_app_password():
+    """구역 입장 비밀번호 확인 (통과 전까지 본문 차단)"""
+    if st.session_state.get("authenticated", False):
+        return True
+
+    app_pw = get_secret("APP_PASSWORD", "0000")
+
+    st.markdown("<div class='header-box'>🙏 중 보 기 도</div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='lock-card'>"
+        "<div style='font-size:17px; font-weight:bold; color:#FFD966; margin-bottom:6px;'>🔒 구역원 전용 공간</div>"
+        "<div style='font-size:13px; color:#D9E6FF;'>입장 비밀번호를 입력해 주세요.</div>"
+        "</div>",
+        unsafe_allow_html=True
+    )
+
+    with st.form("login_form"):
+        pw_input = st.text_input(
+            "비밀번호", type="password",
+            placeholder="비밀번호 입력", label_visibility="collapsed"
+        )
+        submitted = st.form_submit_button("입장하기", use_container_width=True, type="primary")
+
+        if submitted:
+            if pw_input.strip() == app_pw:
+                st.session_state.authenticated = True
+                st.rerun()
+            else:
+                st.error("비밀번호가 올바르지 않습니다.")
+
+    return False
+
+
+# 비밀번호 통과 전에는 아래 화면을 아예 실행하지 않음
+if not check_app_password():
+    st.stop()
 
 
 # ==========================================================
@@ -520,7 +578,7 @@ with tab_report:
                         day_tot["copying"] += cv
                         day_tot["service"] += sv
 
-            st.markdown(f"**✨ 우리 구역 전체 누적 합계**")
+            st.markdown("**✨ 우리 구역 전체 누적 합계**")
             sc1, sc2, sc3 = st.columns(3)
             sc1.markdown(f"<div class='stat-card'>총 통독<br><b>{all_tot['reading']}장</b></div>", unsafe_allow_html=True)
             sc2.markdown(f"<div class='stat-card'>총 필사<br><b>{all_tot['copying']}장</b></div>", unsafe_allow_html=True)
@@ -534,7 +592,8 @@ with tab_report:
             if not st.session_state.leader_verified:
                 pin_in = st.text_input("구역장 비밀번호 입력", type="password")
                 if st.button("인증", use_container_width=True):
-                    if pin_in == data.get("leader_pin", "1234"):
+                    leader_pin = get_secret("LEADER_PIN", data.get("leader_pin", "1234"))
+                    if pin_in == leader_pin:
                         st.session_state.leader_verified = True
                         st.rerun()
                     else:
