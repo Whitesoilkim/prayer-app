@@ -56,10 +56,10 @@ DEFAULT_DATA = {
     "reports": {}
 }
 
-# 모바일 앱 느낌의 다크 블루 커스텀 CSS (상단 잘림 방지 포함)
+# 모바일 앱 느낌의 다크 블루 커스텀 CSS (상단 여백 최소화)
 st.markdown("""
 <style>
-    /* Streamlit 기본 상단 바 숨김 (타이틀 잘림 방지) */
+    /* Streamlit 기본 상단 바 숨김 */
     header[data-testid="stHeader"] {
         display: none;
     }
@@ -69,8 +69,8 @@ st.markdown("""
     }
     .block-container {
         max-width: 440px;
-        padding-top: 1.0rem;
-        padding-bottom: 2rem;
+        padding-top: 0.6rem;
+        padding-bottom: 1.5rem;
     }
     .header-box {
         background: #1B3664;
@@ -439,10 +439,8 @@ if st.session_state.fullscreen_prayer:
 
 
 # ==========================================================
-# 상단 헤더 & 클릭 가능한 날씨/한마디 배지 (1분 자동 순환)
+# 상단 클릭 가능한 날씨/한마디 배지 (1분 자동 순환)
 # ==========================================================
-st.markdown("<div class='header-box'>🙏 중 보 기 도</div>", unsafe_allow_html=True)
-
 @st.fragment(run_every=60)
 def weather_memo_banner():
     cur_data = load_data()
@@ -470,7 +468,7 @@ def weather_memo_banner():
 
 weather_memo_banner()
 
-# 메인 내비게이션 탭 ('신앙 보고서' -> '보고서')
+# 메인 내비게이션 탭
 tab_prayer, tab_order, tab_report = st.tabs(["🙏 오늘의 기도", "📋 전체 순서", "📊 보고서"])
 
 
@@ -490,7 +488,7 @@ with tab_prayer:
         st.rerun()
 
     edited_prayer = st.text_area(
-        "기도제목", value=fam["prayer"], height=300, label_visibility="collapsed"
+        "기도제목", value=fam["prayer"], height=380, label_visibility="collapsed"
     )
 
     col1, col2 = st.columns(2)
